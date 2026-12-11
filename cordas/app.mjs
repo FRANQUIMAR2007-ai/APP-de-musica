@@ -1,4 +1,4 @@
-import { strings, frequency, midiOf, noteName, targetMidi, lessons, validateChart, detectPitch, guides, chordShapes, recommendation, adapt } from './music.mjs';
+import { strings, frequency, midiOf, noteName, targetMidi, lessons, validateChart, detectPitch, noteWindow, guides, chordShapes, recommendation, adapt } from './music.mjs';
 
 const $ = id => document.getElementById(id);
 const tabs = [...document.querySelectorAll('[data-tab]')];
@@ -12,8 +12,9 @@ if (!profile?.progress || !['zero', 'chords', 'advanced'].includes(profile.exper
   profile = { experience: 'zero', progress: {} };
 }
 $('experience').value = profile.experience;
-let lesson = lessons[0], view = 'treino', selectedString = 6, context, stream, source, analyser, samples;
+let lesson = lessons[0], view = 'treino', selectedString = 6, context, stream, source, analyser, samples, micSink;
 let pendingMic = false, lastPitchAt = 0, lastObserved = null, stableFrames = 0, fired = false;
+let pitchStarted = 0, previousLevel = 0, micPitchAt = -Infinity, micPitch = null;
 let tunerReading = null;
 const tunerHoldMs = 500;
 const tuningMode = $('tuning-mode');
@@ -264,6 +265,7 @@ function resetDetection() {
   lastObserved = null;
   stableFrames = 0;
   fired = false;
+  pitchStarted = previousLevel = 0;
 }
 
 const micDevice = $('mic-device');
@@ -292,7 +294,10 @@ function setMicStatus(message) {
 function disconnectMic(message = 'Microfone desconectado.') {
   stream?.getTracks().forEach(track => track.stop());
   source?.disconnect();
+  analyser?.disconnect();
   stream = source = analyser = samples = null;
+  $('mic-check').hidden = true;
+  micPitchAt = -Infinity;
   $('mic').classList.remove('active');
   $('mic').setAttribute('aria-pressed', 'false');
   $('mic-label').textContent = 'Conectar microfone';
@@ -310,6 +315,7 @@ async function connectMic(deviceId = selectedDevice) {
   $('mic').disabled = micDevice.disabled = true;
   let candidate;
   let candidateSource;
+  let nextAnalyser;
   try {
     if (!mediaDevices?.getUserMedia) throw new Error('secure-context');
     const ctx = await audioContext();
@@ -319,18 +325,28 @@ async function connectMic(deviceId = selectedDevice) {
     } });
     const input = candidate.getAudioTracks()[0];
     if (!input || input.readyState === 'ended') throw new Error('no-audio-track');
-    const nextAnalyser = ctx.createAnalyser();
+    nextAnalyser = ctx.createAnalyser();
     nextAnalyser.fftSize = 4096;
     candidateSource = ctx.createMediaStreamSource(candidate);
     candidateSource.connect(nextAnalyser);
+    // Keep the input graph active without sending microphone sound to the speakers.
+    if (!micSink) {
+      micSink = ctx.createGain();
+      micSink.gain.value = 0;
+      micSink.connect(ctx.destination);
+    }
+    nextAnalyser.connect(micSink);
 
     if (stream && game?.phase === 'playing' && !game.demo) pause();
     stream?.getTracks().forEach(track => track.stop());
     source?.disconnect();
+    analyser?.disconnect();
     stream = candidate;
     source = candidateSource;
     analyser = nextAnalyser;
     samples = new Float32Array(analyser.fftSize);
+    micPitchAt = -Infinity;
+    $('mic-check').hidden = false;
     selectedDevice = deviceId;
     micDevice.value = selectedDevice;
     resetDetection();
@@ -349,6 +365,7 @@ async function connectMic(deviceId = selectedDevice) {
   } catch (error) {
     candidate?.getTracks().forEach(track => track.stop());
     candidateSource?.disconnect();
+    nextAnalyser?.disconnect();
     let message = 'Microfone indisponível. Confira a permissão do navegador e o dispositivo de entrada.';
     if (error.message === 'secure-context') {
       message = 'Abra o app em HTTPS ou localhost para usar o microfone.';
@@ -500,7 +517,7 @@ function tick() {
     if (game.demo && time >= note.time) {
       if (!audio) tone(targetMidi(note));
       playResult(true, note);
-    } else if (time > note.time + game.window + .1 * game.speed) playResult(false, note);
+    } else if (time > noteWindow(lesson.notes, game.next, game.speed, Number($('timing').value)).end + .18 * game.speed) playResult(false, note);
     else break;
   }
   setCue(time);
@@ -511,33 +528,60 @@ function tick() {
 
 function listen(now) {
   requestAnimationFrame(listen);
-  if (!analyser || now - lastPitchAt < 38 || (view !== 'afinador' && game?.phase !== 'playing')) return;
-  if (view === 'afinador' && (!reference.paused || now < referenceQuietAt)) return;
+  if (!analyser || now - lastPitchAt < 38 || !reference.paused || now < referenceQuietAt) return;
   lastPitchAt = now;
   analyser.getFloatTimeDomainData(samples);
-  const hz = detectPitch(samples, context.sampleRate);
+  const minimumLevel = Number($('mic-sensitivity').value);
+  const hz = detectPitch(samples, context.sampleRate, minimumLevel);
+  let energy = 0;
+  const levelSamples = samples.length / 2;
+  for (let i = levelSamples; i < samples.length; i++) energy += samples[i] ** 2;
+  const level = Math.sqrt(energy / levelSamples);
+  $('mic-level').value = Math.max(0, 60 + 20 * Math.log10(Math.max(.001, level)));
+  if (hz) {
+    micPitch = noteName(Math.round(midiOf(hz)));
+    micPitchAt = now;
+  }
+  const reading = now - micPitchAt < 750 ? 'Nota detectada: ' + micPitch :
+    level >= minimumLevel ? 'Há sinal. Dedilhe uma corda por vez.' : 'Sinal baixo. Dedilhe perto do microfone.';
+  if ($('mic-reading').textContent !== reading) $('mic-reading').textContent = reading;
   if (view === 'afinador') updateTuner(hz, now);
   if (view !== 'treino' || game.phase !== 'playing' || game.demo) return;
+  const rising = level > Math.max(minimumLevel, previousLevel * 1.6, previousLevel + .002);
+  previousLevel = level;
   if (!hz) {
-    resetDetection();
+    if (level < minimumLevel) resetDetection();
     return;
   }
   const value = midiOf(hz), midi = Math.round(value);
   if (Math.abs(value - midi) > .45) return;
-  if (lastObserved !== midi) {
+  const time = elapsed() - samples.length / (2 * context.sampleRate) * game.speed;
+  if (lastObserved !== midi || (fired && rising && time - pitchStarted > .12 * game.speed)) {
     lastObserved = midi;
     stableFrames = 1;
     fired = false;
+    pitchStarted = time;
     return;
   }
   stableFrames++;
-  const note = lesson.notes[game.next];
-  // Correct the observation time for the analysis window and stabilization frame.
-  const time = elapsed() - (.038 + samples.length / (2 * context.sampleRate)) * game.speed;
   if (fired || stableFrames < 2) return;
+  const extraTime = Number($('timing').value);
+  let note = lesson.notes[game.next];
+  while (note && pitchStarted > noteWindow(lesson.notes, game.next, game.speed, extraTime).end) {
+    playResult(false, note);
+    note = lesson.notes[game.next];
+  }
+  if (!note) return;
+  const { start } = noteWindow(lesson.notes, game.next, game.speed, extraTime);
+  const matching = midi === targetMidi(note);
+  const tooEarly = pitchStarted < start - .10 * game.speed;
+  if (time < start && !tooEarly) return;
   fired = true;
-  if (!note || Math.abs(time - note.time) > game.window) return;
-  playResult(midi === targetMidi(note), note, midi);
+  if (tooEarly) {
+    if (matching && start - pitchStarted < .4 * game.speed) status('Nota adiantada · dedilhe de novo perto da linha verde.');
+    return;
+  }
+  playResult(matching, note, midi);
 }
 
 function pause() {
@@ -623,7 +667,6 @@ async function begin(demo) {
     reset();
     game.demo = demo;
     game.speed = Number($('speed').value);
-    game.window = Math.min(.24 * game.speed, .45 * Math.min(...lesson.notes.slice(1).map((n, i) => n.time - lesson.notes[i].time)));
     game.phase = 'paused';
     if (lesson.audioUrl) {
       audio = new Audio(lesson.audioUrl);

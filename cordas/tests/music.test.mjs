@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  adapt, detectPitch, frequency, lessons, midiOf, recommendation, strings, validateChart
+  adapt, detectPitch, frequency, lessons, midiOf, noteWindow, recommendation, strings, validateChart
 } from '../music.mjs';
 import { transcribe } from '../transcription.mjs';
 
@@ -18,6 +18,24 @@ test('detects the six open strings and rejects silence', () => {
     assert.ok(Math.abs(midiOf(found) - midi) < .1, 'within ten cents');
   }
   assert.equal(detectPitch(new Float32Array(4096), rate), null);
+});
+
+test('live sensitivity detects a quiet string while the default floor still rejects it', () => {
+  for (const { midi } of strings) {
+    const data = Float32Array.from({ length: 4096 }, (_, i) => pluck(i / rate, frequency(midi)) * .045);
+    assert.equal(detectPitch(data, rate), null);
+    const found = detectPitch(data, rate, .003);
+    assert.ok(found && Math.abs(midiOf(found) - midi) < .1);
+  }
+  assert.equal(detectPitch(new Float32Array(4096), rate, .0015), null);
+});
+
+test('timing accepts a short late response and stops at neighboring notes', () => {
+  const notes = [{ time: 1 }, { time: 2 }, { time: 2.3 }];
+  assert.ok(noteWindow(notes, 0, 1).end > 1.3);
+  assert.ok(noteWindow(notes, 0, 1, .15).end > noteWindow(notes, 0, 1).end);
+  assert.equal(noteWindow(notes, 1, 1, .15).end, noteWindow(notes, 2, 1, .15).start);
+  assert.ok(noteWindow(notes, 0, .5).end < noteWindow(notes, 0, 1).end);
 });
 
 test('suggests slower repetition and advances a mastered beginner', () => {

@@ -126,6 +126,22 @@ nav button[aria-current] {
 .mic-status:empty {
   display: none;
 }
+.mic-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 0;
+  color: var(--muted);
+}
+.mic-check label, .timing-option {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mic-check meter { width: 100px; }
+.timing-option { padding: 0 12px 10px; color: var(--muted); }
 .mic,
 .outline {
   background: #1b2018;

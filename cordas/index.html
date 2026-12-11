@@ -35,6 +35,17 @@
     </header>
     <main>
       <p id="mic-status" class="mic-status" role="status"></p>
+      <div id="mic-check" class="mic-check" hidden>
+        <label>Nível do microfone <meter id="mic-level" min="0" max="60" value="0" aria-label="Nível do microfone"></meter></label>
+        <label>Sensibilidade
+          <select id="mic-sensitivity">
+            <option value=".008">Baixa · ambiente ruidoso</option>
+            <option value=".003" selected>Normal</option>
+            <option value=".0015">Alta · violão distante</option>
+          </select>
+        </label>
+        <span id="mic-reading">Dedilhe uma corda para testar.</span>
+      </div>
       <section id="treino" class="view">
         <div class="intro">
           <div>
@@ -94,6 +105,9 @@
                   </select></label
                 ><span id="progress">0 / 12 notas</span>
               </div>
+              <label class="timing-option">Janela de acerto
+                <select id="timing"><option value="0">Normal</option><option value=".15">Ampliada</option></select>
+              </label>
             </div>
             <div class="feedback">
               <span id="feedback" role="status"

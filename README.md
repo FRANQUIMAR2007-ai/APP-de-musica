@@ -16,6 +16,8 @@ Abra `http://localhost:3000` no computador. Para usar o microfone no celular, si
 
 Em **Entrada de áudio**, mantenha **Microfone padrão** ou escolha outra entrada disponível. Clique em **Conectar microfone** e conceda a permissão para o navegador mostrar os dispositivos e seus nomes. Se trocar de entrada durante o treino, use **Continuar** depois que o novo microfone conectar. A escolha vale para a página atual. Se o navegador do celular oferecer só a opção padrão, selecione a entrada nas configurações do aparelho.
 
+Depois de conectar, dedilhe uma corda e confira **Nível do microfone** e **Nota detectada**. Se o medidor não se mover, confira a entrada selecionada e o volume do microfone no sistema. Se o medidor reagir pouco, experimente **Sensibilidade Alta**. No treino, selecione **Janela de acerto → Ampliada** para ter mais margem em torno da linha verde. Em sequências rápidas, o espaçamento entre notas limita essa margem.
+
 1. Abra **Afinador**, escolha uma corda e dedilhe sem pressionar nenhuma casa. Siga a indicação para apertar ou afrouxar a tarraxa até o indicador chegar ao centro. A última leitura fica visível quando a corda para de soar. Toque de novo após cada ajuste.
 2. Em **Treino**, escolha sua experiência. Os treinos de cordas soltas começam com postura, numeração e dedilhado. A aula de trocas trabalha a coordenação entre Mi menor e Lá menor. Alunos avançados podem praticar arpejos.
 3. Toque quando o número da casa passar pela linha verde. A pista mostra **Acertou**, **Nota errada** ou **Nota perdida** na corda correspondente. O treino também mostra pontos, combo e precisão.

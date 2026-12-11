@@ -51,7 +51,7 @@ export function validateChart(chart) {
   return { title: chart.title.trim(), notes, level: 'Personalizado', detail: 'Mapa importado' };
 }
 
-export function detectPitch(samples, sampleRate) {
+export function detectPitch(samples, sampleRate, minimumLevel = .008) {
   const stride = Math.max(1, Math.floor(sampleRate / 12000));
   const length = Math.floor(samples.length / stride);
   const rate = sampleRate / stride;
@@ -63,7 +63,7 @@ export function detectPitch(samples, sampleRate) {
   for (let i = 0; i < length; i++) mean += samples[i * stride];
   mean /= length;
   for (let i = 0; i < length; i++) energy += (samples[i * stride] - mean) ** 2;
-  if (Math.sqrt(energy / length) < .008 || maxLag <= minLag) return null;
+  if (Math.sqrt(energy / length) < minimumLevel || maxLag <= minLag) return null;
   const curve = new Float32Array(maxLag + 1);
   let sum = 0;
   for (let lag = 1; lag <= maxLag; lag++) {
@@ -81,6 +81,16 @@ export function detectPitch(samples, sampleRate) {
     return rate / (lag + (Number.isFinite(correction) ? correction : 0));
   }
   return null;
+}
+
+export function noteWindow(notes, index, speed, extraTime = 0) {
+  const { time } = notes[index];
+  const before = index ? (time - notes[index - 1].time) / 2 : Infinity;
+  const after = index + 1 < notes.length ? (notes[index + 1].time - time) / 2 : Infinity;
+  return {
+    start: time - Math.min((.33 + extraTime) * speed, before),
+    end: time + Math.min((.40 + extraTime) * speed, after)
+  };
 }
 
 export const guides = {
