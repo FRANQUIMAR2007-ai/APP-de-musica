@@ -49,11 +49,11 @@ a {
   color: var(--lime);
 }
 .top {
-  height: 76px;
+  min-height: 76px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 max(4vw, 22px);
+  padding: 9px max(4vw, 22px);
   border-bottom: 1px solid var(--border);
   gap: 18px;
   background: #141713;
@@ -102,6 +102,29 @@ nav button[aria-current] {
 .text-button {
   color: var(--lime);
   padding-inline: 0;
+}
+.mic-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.mic-input {
+  display: grid;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.mic-input select {
+  max-width: 180px;
+}
+.mic-status {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  margin: 12px 0 0;
+}
+.mic-status:empty {
+  display: none;
 }
 .mic,
 .outline {
@@ -444,10 +467,7 @@ footer {
   color: var(--muted);
   font-size: 13px;
 }
-@media (max-width: 780px) {
-  .layout {
-    grid-template-columns: 1fr;
-  }
+@media (max-width: 930px) {
   .top {
     height: auto;
     min-height: 72px;
@@ -459,6 +479,11 @@ footer {
     order: 3;
     width: 100%;
     justify-content: space-between;
+  }
+}
+@media (max-width: 780px) {
+  .layout {
+    grid-template-columns: 1fr;
   }
   .intro {
     margin-top: 27px;

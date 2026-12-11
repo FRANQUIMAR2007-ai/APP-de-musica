@@ -211,58 +211,124 @@ function resetDetection() {
   fired = false;
 }
 
-async function toggleMic() {
-  if (stream) {
-    stream.getTracks().forEach(track => track.stop());
-    source?.disconnect();
-    stream = source = analyser = samples = null;
-    $('mic').classList.remove('active');
-    $('mic-label').textContent = 'Conectar microfone';
-    resetDetection();
-    if (game?.phase === 'playing' && !game.demo) pause();
-    updateTuner(null);
-    status('Microfone desconectado.');
-    return false;
+const micDevice = $('mic-device');
+const mediaDevices = navigator.mediaDevices;
+let selectedDevice = '';
+let deviceListRequest = 0;
+
+async function listMicrophones() {
+  const request = ++deviceListRequest;
+  let devices;
+  try { devices = await mediaDevices?.enumerateDevices?.(); } catch { return; }
+  if (!devices || request !== deviceListRequest) return;
+  const inputs = devices.filter(device => device.kind === 'audioinput' && device.deviceId && device.deviceId !== 'default');
+  const options = inputs.map((device, index) => new Option(device.label || 'Microfone ' + (index + 1), device.deviceId));
+  if (selectedDevice && !inputs.some(device => device.deviceId === selectedDevice)) {
+    options.push(new Option('Entrada escolhida (indisponível)', selectedDevice));
   }
+  micDevice.replaceChildren(new Option('Microfone padrão', ''), ...options);
+  micDevice.value = selectedDevice;
+}
+
+function setMicStatus(message) {
+  $('mic-status').textContent = message;
+}
+
+function disconnectMic(message = 'Microfone desconectado.') {
+  stream?.getTracks().forEach(track => track.stop());
+  source?.disconnect();
+  stream = source = analyser = samples = null;
+  $('mic').classList.remove('active');
+  $('mic').setAttribute('aria-pressed', 'false');
+  $('mic-label').textContent = 'Conectar microfone';
+  resetDetection();
+  if (game?.phase === 'playing' && !game.demo) pause();
+  updateTuner(null);
+  setMicStatus(message);
+  status(message);
+  void listMicrophones();
+}
+
+async function connectMic(deviceId = selectedDevice) {
   if (pendingMic) return false;
   pendingMic = true;
-  $('mic').disabled = true;
+  $('mic').disabled = micDevice.disabled = true;
+  let candidate;
+  let candidateSource;
   try {
-    if (!navigator.mediaDevices?.getUserMedia) throw new Error('secure-context');
+    if (!mediaDevices?.getUserMedia) throw new Error('secure-context');
     const ctx = await audioContext();
-    stream = await navigator.mediaDevices.getUserMedia({ audio: {
-      echoCancellation: false, autoGainControl: false, noiseSuppression: false
+    candidate = await mediaDevices.getUserMedia({ audio: {
+      echoCancellation: false, autoGainControl: false, noiseSuppression: false,
+      ...(deviceId ? { deviceId: { exact: deviceId } } : {})
     } });
-    analyser = ctx.createAnalyser();
-    analyser.fftSize = 4096;
-    samples = new Float32Array(analyser.fftSize);
-    source = ctx.createMediaStreamSource(stream);
-    source.connect(analyser);
-    const activeStream = stream;
-    stream.getAudioTracks().forEach(track => track.addEventListener('ended', () => {
-      if (stream === activeStream) void toggleMic();
-    }));
-    $('mic').classList.add('active');
-    $('mic-label').textContent = 'Microfone conectado';
-    updateTuner(null);
-    status('Microfone conectado. Toque uma nota de cada vez.');
-    return true;
-  } catch (error) {
+    const input = candidate.getAudioTracks()[0];
+    if (!input || input.readyState === 'ended') throw new Error('no-audio-track');
+    const nextAnalyser = ctx.createAnalyser();
+    nextAnalyser.fftSize = 4096;
+    candidateSource = ctx.createMediaStreamSource(candidate);
+    candidateSource.connect(nextAnalyser);
+
+    if (stream && game?.phase === 'playing' && !game.demo) pause();
     stream?.getTracks().forEach(track => track.stop());
     source?.disconnect();
-    stream = source = analyser = samples = null;
-    const message = error.message === 'secure-context' ? 'Abra o app em HTTPS ou localhost para usar o microfone.' :
-      'Microfone indisponível. Confira a permissão do navegador e o dispositivo de entrada.';
-    $('tuning-status').textContent = message;
-    $('curtain-text').textContent = message;
+    stream = candidate;
+    source = candidateSource;
+    analyser = nextAnalyser;
+    samples = new Float32Array(analyser.fftSize);
+    selectedDevice = deviceId;
+    micDevice.value = selectedDevice;
+    resetDetection();
+    input.addEventListener('ended', () => {
+      if (stream === candidate) disconnectMic('O microfone foi desconectado. Escolha uma entrada ou reconecte o dispositivo.');
+    }, { once: true });
+
+    $('mic').classList.add('active');
+    $('mic').setAttribute('aria-pressed', 'true');
+    $('mic-label').textContent = 'Microfone conectado';
+    updateTuner(null);
+    setMicStatus('Entrada ativa: ' + (input.label || micDevice.selectedOptions[0]?.text || 'Microfone padrão'));
+    status('Microfone conectado. Toque uma nota de cada vez.');
+    void listMicrophones();
+    return true;
+  } catch (error) {
+    candidate?.getTracks().forEach(track => track.stop());
+    candidateSource?.disconnect();
+    let message = 'Microfone indisponível. Confira a permissão do navegador e o dispositivo de entrada.';
+    if (error.message === 'secure-context') {
+      message = 'Abra o app em HTTPS ou localhost para usar o microfone.';
+    } else if (deviceId && ['NotFoundError', 'OverconstrainedError'].includes(error.name)) {
+      message = 'A entrada escolhida está indisponível. Selecione outro microfone ou use o padrão.';
+    }
+    if (stream) {
+      message += ' A entrada anterior continua ativa.';
+    } else {
+      $('tuning-status').textContent = message;
+      $('curtain-text').textContent = message;
+    }
+    micDevice.value = selectedDevice;
+    setMicStatus(message);
     status(message, 'miss');
     return false;
   } finally {
     pendingMic = false;
-    $('mic').disabled = false;
+    $('mic').disabled = micDevice.disabled = false;
   }
 }
-$('mic').onclick = toggleMic;
+
+$('mic').onclick = () => {
+  if (stream) disconnectMic();
+  else void connectMic();
+};
+micDevice.onchange = () => {
+  if (stream) void connectMic(micDevice.value);
+  else {
+    selectedDevice = micDevice.value;
+    setMicStatus('');
+  }
+};
+mediaDevices?.addEventListener?.('devicechange', listMicrophones);
+void listMicrophones();
 
 function score() {
   $('points').textContent = game.points.toLocaleString('pt-BR');
@@ -478,7 +544,7 @@ async function begin(demo) {
   starting = true;
   $('play').disabled = $('demo').disabled = true;
   try {
-    if (!demo && !stream && !await toggleMic()) return;
+    if (!demo && !stream && !await connectMic()) return;
     if (!demo && context?.state !== 'running') {
       try { await audioContext(); } catch {
         status('O navegador não conseguiu ativar o áudio.', 'miss');

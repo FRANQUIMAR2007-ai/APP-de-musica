@@ -12,6 +12,8 @@ python3 -m http.server 3000 --bind 0.0.0.0 --directory cordas
 
 Abra `http://localhost:3000` no computador. Para usar o microfone no celular, sirva os arquivos via HTTPS. Permita o acesso ao microfone do aparelho e use fones quando estiver tocando com uma faixa de acompanhamento. O áudio do microfone é analisado no navegador e não é enviado a um servidor. A demonstração funciona sem acesso ao microfone.
 
+Em **Entrada de áudio**, mantenha **Microfone padrão** ou escolha outra entrada disponível. Clique em **Conectar microfone** e conceda a permissão para o navegador mostrar os dispositivos e seus nomes. Se trocar de entrada durante o treino, use **Continuar** depois que o novo microfone conectar. A escolha vale para a página atual. Se o navegador do celular oferecer só a opção padrão, selecione a entrada nas configurações do aparelho.
+
 1. Abra **Afinador**, escolha uma corda, toque-a solta e ajuste até o centro.
 2. Em **Treino**, escolha sua experiência. Os treinos de cordas soltas começam com postura, numeração e dedilhado. A aula de trocas trabalha a coordenação entre Mi menor e Lá menor. Alunos avançados podem praticar arpejos.
 3. Toque quando o número da casa passar pela linha verde. O treino mostra pontos, combo, precisão, notas perdidas e notas tocadas fora do alvo.

@@ -21,11 +21,20 @@
         ><button data-tab="biblioteca">Biblioteca</button
         ><button data-tab="ranking">Ranking</button>
       </nav>
-      <button id="mic" class="mic">
-        <span class="dot"></span><span id="mic-label">Conectar microfone</span>
-      </button>
+      <div class="mic-controls">
+        <label class="mic-input">
+          Entrada de áudio
+          <select id="mic-device">
+            <option value="">Microfone padrão</option>
+          </select>
+        </label>
+        <button id="mic" class="mic" type="button" aria-pressed="false">
+          <span class="dot"></span><span id="mic-label">Conectar microfone</span>
+        </button>
+      </div>
     </header>
     <main>
+      <p id="mic-status" class="mic-status" role="status"></p>
       <section id="treino" class="view">
         <div class="intro">
           <div>

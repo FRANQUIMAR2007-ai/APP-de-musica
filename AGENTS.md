@@ -10,7 +10,7 @@ Leia o README antes de mudar o projeto. O produto é um jogo brasileiro de apren
 - `cordas/transcription.mjs` estima notas de gravações monofônicas em um Worker. A revisão humana ocorre antes de usar o mapa.
 - `cordas/mapa-exemplo.json` é o exemplo público do formato de importação.
 
-Sirva `cordas/` com o comando do README. Use `node --test cordas/tests/*.test.mjs` para validar afinação, mapas, transcrição e adaptação. Verifique também os módulos com `node --check cordas/app.mjs` e `node --check cordas/music.mjs`. Verifique treino e pausa, afinador, importação, alteração de experiência, persistência e layout estreito em navegador. Na entrada de microfone, separe testes com sinal conhecido de validação com instrumento, dispositivo e ambiente reais.
+Sirva `cordas/` com o comando do README. Use `node --test cordas/tests/*.test.mjs` para validar afinação, mapas, transcrição e adaptação. Verifique também os módulos com `node --check cordas/app.mjs` e `node --check cordas/music.mjs`. Verifique treino e pausa, afinador, importação, alteração de experiência, persistência e layout estreito em navegador. Verifique a seleção de entrada padrão, troca de dispositivo e erro de permissão. Na entrada de microfone, separe testes com sinal conhecido de validação com instrumento, dispositivo e ambiente reais.
 
 ## Evolução
 
