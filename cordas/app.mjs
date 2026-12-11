@@ -21,6 +21,7 @@ const tuningMode = $('tuning-mode');
 const reference = $('reference-audio');
 let referenceQuietAt = 0;
 let game, animation, audio;
+let guitarSamples, demoPluck;
 let importId = 0;
 
 function status(message, tone = '') {
@@ -151,8 +152,8 @@ const laneElements = strings.map((string, i) => {
   const lane = document.createElement('div');
   lane.className = 'lane';
   lane.style.setProperty('--lane', string.color);
-  lane.textContent = (i + 1) + ' ' + string.name;
-  $('lanes').append(lane);
+  lane.textContent = (i + 1) + 'ª ' + string.name;
+  $('lanes').prepend(lane);
   const button = document.createElement('button');
   button.className = 'outline';
   button.textContent = (i + 1) + 'ª · ' + noteName(string.midi);
@@ -227,6 +228,36 @@ function tone(midi, duration = .22, volume = .12) {
   osc.connect(gain).connect(context.destination);
   osc.start();
   osc.stop(now + duration);
+}
+
+async function loadGuitarSamples() {
+  if (guitarSamples) return;
+  guitarSamples = await Promise.all(strings.map(async (_, index) => {
+    const response = await fetch('./referencia-' + (index + 1) + '.mp3');
+    if (!response.ok) throw new Error('guitar-sample');
+    return context.decodeAudioData(await response.arrayBuffer());
+  }));
+}
+
+function stopDemoPluck() {
+  if (!demoPluck) return;
+  demoPluck.stop();
+  demoPluck = null;
+}
+
+function playDemoNote(note) {
+  if (!guitarSamples || context.state !== 'running') {
+    tone(targetMidi(note));
+    return;
+  }
+  stopDemoPluck();
+  const pluck = context.createBufferSource();
+  pluck.buffer = guitarSamples[note.string - 1];
+  pluck.playbackRate.value = 2 ** (note.fret / 12);
+  pluck.connect(context.destination);
+  pluck.onended = () => { if (demoPluck === pluck) demoPluck = null; };
+  pluck.start();
+  demoPluck = pluck;
 }
 
 $('reference').onclick = async () => {
@@ -407,6 +438,10 @@ function score() {
   $('combo').textContent = game.combo + '×';
   $('accuracy').textContent = game.next ? Math.round(100 * game.hits / game.next) + '%' : '—';
   $('progress').textContent = game.next + ' / ' + lesson.notes.length + ' notas';
+  const note = lesson.notes[game.next];
+  $('next-note').textContent = note ? 'Toque a ' + note.string + 'ª corda · ' + noteName(targetMidi(note)) +
+    ' · ' + (note.fret ? 'Casa ' + note.fret : 'Corda solta') : 'Última nota concluída';
+  laneElements.forEach((lane, index) => lane.classList.toggle('target', note?.string === index + 1));
 }
 
 function elapsed() {
@@ -447,7 +482,6 @@ function playResult(hit, note, heard) {
 
 function renderMarkers(time) {
   const fragment = document.createDocumentFragment();
-  const height = $('stage').clientHeight;
   const travel = 2.7;
   for (let i = game.next; i < lesson.notes.length; i++) {
     const note = lesson.notes[i], ahead = note.time - time;
@@ -456,16 +490,18 @@ function renderMarkers(time) {
     const marker = document.createElement('div');
     marker.className = 'marker';
     marker.style.left = (18 + 80 * ahead / travel) + '%';
-    marker.style.top = (12 + (note.string - .5) * (height - 24) / 6) + 'px';
+    const row = (6.5 - note.string) / 6;
+    marker.style.top = `calc(${row * 100}% + ${12 - row * 24}px)`;
     marker.style.setProperty('--lane', strings[note.string - 1].color);
     marker.textContent = note.fret;
     marker.title = noteName(targetMidi(note)) + ', corda ' + note.string + ', casa ' + note.fret;
     fragment.append(marker);
+    if (game.guided) break;
   }
   $('markers').replaceChildren(fragment);
 }
 
-function setCue(time) {
+function setCue(time, showPreview = true) {
   while (game.cueIndex < lesson.notes.length && lesson.notes[game.cueIndex].time <= time) {
     const note = lesson.notes[game.cueIndex++];
     if (note.chord) {
@@ -474,7 +510,18 @@ function setCue(time) {
     }
     if (note.lyric) game.lyric = note.lyric;
   }
-  const cue = [game.chord && 'Acorde: ' + game.chord, game.lyric].filter(Boolean).join(' · ');
+  let upcoming;
+  if (showPreview) {
+    for (let index = game.cueIndex; index < lesson.notes.length; index++) {
+      const note = lesson.notes[index];
+      if (note.time - time > 2 * game.speed) break;
+      if (note.chord && note.chord !== game.chord) {
+        upcoming = note.chord;
+        break;
+      }
+    }
+  }
+  const cue = [game.chord && 'Acorde: ' + game.chord, upcoming && 'Prepare: ' + upcoming, game.lyric].filter(Boolean).join(' · ');
   if ($('cue').textContent !== cue) $('cue').textContent = cue;
 }
 
@@ -487,7 +534,7 @@ function finish() {
   $('curtain').hidden = false;
   $('curtain-title').textContent = game.demo ? 'Demonstração concluída' : 'Treino concluído!';
   $('curtain-text').textContent = game.points.toLocaleString('pt-BR') + ' pontos · ' + $('accuracy').textContent + ' de precisão';
-  if (!game.demo && !lesson.id.startsWith('custom-')) {
+  if (!game.demo && !game.guided && !lesson.id.startsWith('custom-')) {
     const accuracy = Math.round(100 * game.hits / lesson.notes.length);
     const previous = profile.progress[lesson.id];
     const progress = adapt(previous, game.speed, accuracy);
@@ -499,7 +546,7 @@ function finish() {
     saveProfile();
     renderCoach();
   }
-  const saved = !game.demo && game.speed === 1 && !!game.hits && !lesson.audioUrl && !lesson.id.startsWith('custom-');
+  const saved = !game.demo && !game.guided && game.speed === 1 && !!game.hits && !lesson.audioUrl && !lesson.id.startsWith('custom-');
   if (saved) {
     const rows = Array.isArray(ranking[lesson.id]) ? ranking[lesson.id] : [];
     rows.push({ points: game.points, accuracy: Math.round(100 * game.hits / lesson.notes.length), date: Date.now() });
@@ -513,9 +560,23 @@ function finish() {
 function tick() {
   if (game.phase !== 'playing') return;
   const time = elapsed();
+  if (game.guided) {
+    const target = lesson.notes[game.next];
+    if (!target) {
+      finish();
+      return;
+    }
+    if (game.renderedNote !== game.next) {
+      game.renderedNote = game.next;
+      setCue(target.time, false);
+      renderMarkers(target.time);
+    }
+    animation = requestAnimationFrame(tick);
+    return;
+  }
   for (let note; (note = lesson.notes[game.next]);) {
     if (game.demo && time >= note.time) {
-      if (!audio) tone(targetMidi(note));
+      if (!audio) playDemoNote(note);
       playResult(true, note);
     } else if (time > noteWindow(lesson.notes, game.next, game.speed, Number($('timing').value)).end + .18 * game.speed) playResult(false, note);
     else break;
@@ -565,6 +626,19 @@ function listen(now) {
   }
   stableFrames++;
   if (fired || stableFrames < 2) return;
+  if (game.guided) {
+    const target = lesson.notes[game.next];
+    if (!target) return;
+    fired = true;
+    if (midi === targetMidi(target)) playResult(true, target, midi);
+    else {
+      game.combo = 0;
+      animateResult(target, 'wrong', '× Nota errada');
+      status('Você tocou ' + noteName(midi) + ' · tente ' + noteName(targetMidi(target)), 'miss');
+      score();
+    }
+    return;
+  }
   const extraTime = Number($('timing').value);
   let note = lesson.notes[game.next];
   while (note && pitchStarted > noteWindow(lesson.notes, game.next, game.speed, extraTime).end) {
@@ -588,6 +662,7 @@ function pause() {
   game.offset = elapsed();
   game.phase = 'paused';
   audio?.pause();
+  stopDemoPluck();
   cancelAnimationFrame(animation);
   $('pause').textContent = 'Continuar';
   status('Treino pausado.');
@@ -621,6 +696,7 @@ async function resume() {
 function reset() {
   cancelAnimationFrame(animation);
   audio?.pause();
+  stopDemoPluck();
   audio = null;
   game = { phase: 'idle', offset: 0, next: 0, hits: 0, points: 0, combo: 0, cueIndex: 0, missedStrings: Array(6).fill(0) };
   for (const lane of laneElements) lane.querySelector('.note-result')?.remove();
@@ -639,6 +715,9 @@ function reset() {
 
 function selectLesson(item) {
   lesson = item;
+  const guided = !item.audioUrl && (item.level === 'Iniciante' || item.id === 'changes');
+  $('speed').querySelector('[value="guided"]').disabled = Boolean(item.audioUrl);
+  $('speed').value = guided ? 'guided' : profile.experience === 'zero' ? '.5' : '1';
   $('lesson-name').textContent = lesson.title;
   $('level').textContent = lesson.level.toUpperCase() + ' · ' + String(lessons.indexOf(item) + 1).padStart(2, '0');
   reset();
@@ -661,12 +740,17 @@ async function begin(demo) {
       }
     }
     if (demo) {
-      try { await audioContext(); } catch { /* Visual demonstration is still available. */ }
+      try {
+        await audioContext();
+        if (!selected.audioUrl) await loadGuitarSamples();
+      } catch { /* Visual demonstration and synthesized notes are still available. */ }
     }
     if (selected !== lesson || idle !== game || view !== 'treino') return;
     reset();
     game.demo = demo;
-    game.speed = Number($('speed').value);
+    const guided = $('speed').value === 'guided';
+    game.guided = guided && !demo && !lesson.audioUrl;
+    game.speed = guided ? .5 : Number($('speed').value);
     game.phase = 'paused';
     if (lesson.audioUrl) {
       audio = new Audio(lesson.audioUrl);
@@ -683,7 +767,7 @@ async function begin(demo) {
     if (game.phase !== 'playing') return;
     $('curtain').hidden = true;
     $('speed').disabled = true;
-    status(demo ? 'Demonstração · acompanhe as casas na pista.' : 'Toque quando a nota passar pela linha verde.');
+    status(demo ? 'Demonstração · acompanhe as casas na pista.' : game.guided ? 'Toque a nota indicada. O treino espera pelo acerto.' : 'Toque quando a nota passar pela linha verde.');
   } finally {
     starting = false;
     $('play').disabled = $('demo').disabled = false;

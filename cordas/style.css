@@ -245,6 +245,12 @@ h2 {
   font-size: 23px;
   color: var(--lime);
 }
+.string-orientation, .next-note {
+  padding: 4px 12px;
+  font-size: 13px;
+}
+.string-orientation { color: var(--muted); }
+.next-note { color: var(--lime); font-weight: 700; }
 .stage {
   position: relative;
   isolation: isolate;
@@ -279,6 +285,10 @@ h2 {
   right: 0;
   top: 50%;
 }
+.lane.target {
+  background: color-mix(in srgb, var(--lane) 15%, transparent);
+}
+.lane.target:after { opacity: .8; }
 .note-result {
   position: absolute;
   z-index: 2;

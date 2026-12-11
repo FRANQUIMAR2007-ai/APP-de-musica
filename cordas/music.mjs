@@ -16,6 +16,19 @@ function exercise(id, title, level, detail, step, positions) {
   return { id, title, level, detail, notes: positions.map(([string, fret, chord], i) =>
     ({ time: 1 + i * step, string, fret, chord })) };
 }
+function melody(id, title, phrases) {
+  const positions = { C: [2, 1], D: [2, 3], E: [1, 0], F: [1, 1], G: [1, 3], A: [1, 5], g: [3, 0] };
+  let time = 1.5;
+  const notes = phrases.flatMap(([chord, phrase]) => phrase.split(' ').map((token, index) => {
+    const [pitch, beats = '1'] = token.split(':');
+    const [string, fret] = positions[pitch];
+    const note = { time, string, fret, chord: index === 0 ? chord : undefined };
+    time += .65 * Number(beats);
+    return note;
+  }));
+  return { id, title, level: 'Iniciante', detail: 'Música tradicional · melodia', notes };
+}
+
 export const lessons = [
   exercise('strings', 'Primeiras cordas', 'Iniciante', 'Cordas soltas', 1.4,
     [6, 5, 4, 3, 2, 1, 1, 2, 3, 4, 5, 6].map(s => [s, 0])),
@@ -30,6 +43,17 @@ export const lessons = [
     [[5,3,'C'],[4,2],[3,0],[2,1],[1,0],[2,1],[6,3,'G'],[4,0],[3,0],[2,0],[1,3],[2,0],[5,0,'Am'],[4,2],[3,2],[2,1],[1,0],[2,1],[4,3,'F'],[3,2],[2,1],[1,1],[2,1],[3,2]])
 ];
 [lessons[3].notes[13].time, lessons[3].notes[14].time] = [10.45, 10.8];
+lessons.push(
+  melody('twinkle', 'Brilha, brilha, estrelinha', [
+    ['C', 'C C G G A A G:2'], ['F', 'F F E E D D C:2'],
+    ['C', 'G G F F E E D:2'], ['C', 'G G F F E E D:2'],
+    ['C', 'C C G G A A G:2'], ['F', 'F F E E D D C:2']
+  ]),
+  melody('jacques', 'Frère Jacques (Irmão João)', [
+    ['C', 'C D E C C D E C'], ['C', 'E F G:2 E F G:2'],
+    ['C', 'G:.5 A:.5 G:.5 F:.5 E C G:.5 A:.5 G:.5 F:.5 E C'], ['C', 'C g C:2 C g C:2']
+  ])
+);
 
 export function validateChart(chart) {
   if (!chart || typeof chart.title !== 'string' || !chart.title.trim() || chart.title.length > 100 ||
@@ -114,7 +138,7 @@ export const chordShapes = {
 };
 
 const paths = {
-  zero: ['strings', 'scale', 'changes', 'ode', 'arp'],
+  zero: ['strings', 'scale', 'changes', 'ode', 'twinkle', 'jacques', 'arp'],
   chords: ['changes', 'ode', 'arp'],
   advanced: ['arp']
 };

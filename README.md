@@ -28,7 +28,11 @@ Depois de conectar, dedilhe uma corda e confira **Nível do microfone** e **Nota
 
 Em **Biblioteca**, importe o áudio de uma faixa que você pode usar junto com um mapa JSON. Veja [o exemplo](cordas/mapa-exemplo.json). Cada evento tem `time` em segundos desde o início da faixa, `string` (1 é o Mi agudo, 6 é o Mi grave), `fret` (0 é corda solta), e campos opcionais `chord` e `lyric`. Cada indicação permanece visível até a próxima do mesmo tipo. Os tempos devem ser crescentes, com uma nota por evento. Os arquivos importados ficam na sessão atual. Letras e acordes aparecem conforme o áudio avança, e os acordes conhecidos têm posições por corda.
 
-A melodia de **Ode à alegria**, de Beethoven, é de domínio público. A tablatura, os exercícios, a interface e o ícone foram produzidos para o projeto. Os timbres da demonstração são sintetizados no navegador.
+A melodia de **Ode à alegria**, de Beethoven, é de domínio público. A tablatura, os exercícios, a interface e o ícone foram produzidos para o projeto.
+
+**Brilha, brilha, estrelinha** e **Frère Jacques (Irmão João)** são melodias tradicionais de domínio público com arranjos didáticos para violão. A demonstração toca as notas usando as amostras de violão incorporadas. [Fonte histórica das melodias](https://www.gutenberg.org/ebooks/42711)
+
+No modo **Passo a passo**, o treino espera a nota certa antes de avançar. A pista destaca a corda e indica a casa. A 6ª corda, mais grossa, fica no topo e a 1ª, mais fina, embaixo. Aulas com acordes mantêm o acorde visível enquanto você trabalha as notas. Para praticar com tempo, escolha uma velocidade no controle **Ritmo**. Sessões passo a passo ficam fora do ranking e da progressão por velocidade.
 
 No modo **Cromático**, o afinador identifica a nota mais próxima. No modo **Corda por corda**, o botão **Ouvir corda de referência** reproduz a gravação da corda aberta selecionada, inclusive sem microfone. As seis amostras dedilhadas vêm do [Meta Nylon Guitar](https://github.com/facebookincubator/Meta-open-sound/tree/514c926efecdb3c7812bf00eedf8e5c8d61dd681/systems/instruments/meta-nylon-guitar), sob licença [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Foram convertidas para MP3, normalizadas, ajustadas à afinação padrão e limitadas a três segundos.
 

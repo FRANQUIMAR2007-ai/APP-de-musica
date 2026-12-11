@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  adapt, detectPitch, frequency, lessons, midiOf, noteWindow, recommendation, strings, validateChart
+  adapt, detectPitch, frequency, lessons, midiOf, noteWindow, recommendation, strings, targetMidi, validateChart
 } from '../music.mjs';
 import { transcribe } from '../transcription.mjs';
 
@@ -52,6 +52,15 @@ test('validates catalog maps and rejects non-monophonic or invalid positions', (
   const note = { time: 1, string: 6, fret: 0 };
   assert.throws(() => validateChart({ title: 'Dupla', notes: [note, note] }));
   assert.throws(() => validateChart({ title: 'Inválida', notes: [{ ...note, string: 7 }] }));
+});
+
+test('traditional songs have playable arrangements and keep their opening melodies', () => {
+  const twinkle = lessons.find(lesson => lesson.id === 'twinkle');
+  const jacques = lessons.find(lesson => lesson.id === 'jacques');
+  assert.equal(validateChart(twinkle).notes.length, 42);
+  assert.equal(validateChart(jacques).notes.length, 32);
+  assert.deepEqual(twinkle.notes.slice(0, 7).map(targetMidi), [60, 60, 67, 67, 69, 69, 67]);
+  assert.deepEqual(jacques.notes.slice(0, 4).map(targetMidi), [60, 62, 64, 60]);
 });
 
 test('transcribes two separated plucks to their measured times and playable positions', () => {
