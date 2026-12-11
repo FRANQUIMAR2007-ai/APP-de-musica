@@ -1,0 +1,11 @@
+{
+  "title": "Estudo de cordas soltas",
+  "notes": [
+    {"time": 1, "string": 6, "fret": 0, "lyric": "Toque o Mi grave"},
+    {"time": 2.5, "string": 5, "fret": 0, "lyric": "Agora toque o Lá"},
+    {"time": 4, "string": 4, "fret": 0, "lyric": "Agora toque o Ré"},
+    {"time": 5.5, "string": 3, "fret": 0},
+    {"time": 7, "string": 2, "fret": 0},
+    {"time": 8.5, "string": 1, "fret": 0}
+  ]
+}

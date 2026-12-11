@@ -1,0 +1,32 @@
+# Cordas
+
+Cordas é um jogo web de aprendizado para violão real. O navegador usa o microfone para reconhecer a altura de cada nota, o afinador ajuda a acertar as seis cordas e a pista marca o tempo de tocar. O protótipo anterior, RendaBot, permanece em seu próprio arquivo na raiz.
+
+## Começar
+
+Na raiz do repositório, execute:
+
+```sh
+python3 -m http.server 3000 --bind 0.0.0.0 --directory cordas
+```
+
+Abra `http://localhost:3000` no computador. Para usar o microfone no celular, sirva os arquivos via HTTPS. Permita o acesso ao microfone do aparelho e use fones quando estiver tocando com uma faixa de acompanhamento. O áudio do microfone é analisado no navegador e não é enviado a um servidor. A demonstração funciona sem acesso ao microfone.
+
+1. Abra **Afinador**, escolha uma corda, toque-a solta e ajuste até o centro.
+2. Em **Treino**, escolha sua experiência. Os treinos de cordas soltas começam com postura, numeração e dedilhado. A aula de trocas trabalha a coordenação entre Mi menor e Lá menor. Alunos avançados podem praticar arpejos.
+3. Toque quando o número da casa passar pela linha verde. O treino mostra pontos, combo, precisão, notas perdidas e notas tocadas fora do alvo.
+4. O plano sugere reduzir a velocidade abaixo de 70% de precisão e aumentá-la a partir de 90%. Uma aula a 100% de velocidade com pelo menos 90% de precisão libera a próxima sugestão da trilha. O plano também indica a corda mais perdida.
+5. Resultados das aulas do catálogo em velocidade normal ficam no ranking local. Demonstrações ficam fora do progresso e do ranking.
+
+## Faixas e tablaturas
+
+Em **Biblioteca**, importe o áudio de uma faixa que você pode usar junto com um mapa JSON. Veja [o exemplo](cordas/mapa-exemplo.json). Cada evento tem `time` em segundos desde o início da faixa, `string` (1 é o Mi agudo, 6 é o Mi grave), `fret` (0 é corda solta), e campos opcionais `chord` e `lyric`. Cada indicação permanece visível até a próxima do mesmo tipo. Os tempos devem ser crescentes, com uma nota por evento. Os arquivos importados ficam na sessão atual. Letras e acordes aparecem conforme o áudio avança, e os acordes conhecidos têm posições por corda.
+
+A melodia de **Ode à alegria**, de Beethoven, é de domínio público. A tablatura, os exercícios, a interface e o ícone foram produzidos para o projeto. Os timbres da demonstração são sintetizados no navegador.
+
+## Situação do projeto
+
+- O reconhecimento atual é monofônico. Ele verifica altura e tempo e não distingue duas posições que produzem o mesmo som. Os acordes guiam a posição dos dedos, enquanto o jogo pontua suas notas separadamente.
+- O ranking e o perfil usam o armazenamento local do navegador. Conta, competição entre jogadores e ranking online ainda precisam de servidor e validação.
+- A sincronização usa áudio local e um mapa. Para gravações de uma nota por vez, envie apenas o áudio para estimar notas e tempos, depois revise o mapa editável. A posição sugerida é a casa mais baixa disponível. Misturas com voz ou outros instrumentos, acordes simultâneos, integração Spotify e catálogo comercial ficam para versões futuras.
+- Confira `AGENTS.md` para arquitetura, verificações e próximos marcos.

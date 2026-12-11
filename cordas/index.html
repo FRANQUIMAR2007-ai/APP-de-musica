@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101210" />
+    <title>Cordas — Treine no seu ritmo</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="#treino"
+        ><img class="logo" src="icon.svg" alt="" /> cordas<span class="period"
+          >.</span
+        ></a
+      >
+      <nav aria-label="Navegação principal">
+        <button data-tab="treino" aria-current="page">Treino</button
+        ><button data-tab="afinador">Afinador</button
+        ><button data-tab="biblioteca">Biblioteca</button
+        ><button data-tab="ranking">Ranking</button>
+      </nav>
+      <button id="mic" class="mic">
+        <span class="dot"></span><span id="mic-label">Conectar microfone</span>
+      </button>
+    </header>
+    <main>
+      <section id="treino" class="view">
+        <div class="intro">
+          <div>
+            <p class="eyebrow">ESTÚDIO DE PRÁTICA</p>
+            <h1>Treine no seu ritmo<span class="period">.</span></h1>
+            <p>Toque no seu violão e acerte as notas no tempo.</p>
+          </div>
+          <button class="outline" data-go="afinador">
+            ♮ &nbsp; Afinar violão
+          </button>
+        </div>
+        <div class="layout">
+          <div>
+            <div class="game">
+              <div class="game-header">
+                <div>
+                  <p class="eyebrow" id="level">INICIANTE · 01</p>
+                  <h2 id="lesson-name">Primeiras cordas</h2>
+                </div>
+                <div class="scores">
+                  <div><span>PONTOS</span><strong id="points">0</strong></div>
+                  <div><span>COMBO</span><strong id="combo">0×</strong></div>
+                  <div>
+                    <span>PRECISÃO</span><strong id="accuracy">—</strong>
+                  </div>
+                </div>
+              </div>
+              <div
+                class="stage"
+                id="stage"
+                aria-label="Pista com seis cordas e notas em movimento"
+              >
+                <div class="lanes" id="lanes"></div>
+                <div class="hit-line"></div>
+                <div id="markers"></div>
+                <div class="curtain" id="curtain">
+                  <div class="pick" aria-hidden="true">♫</div>
+                  <strong id="curtain-title">Pronto para tocar?</strong
+                  ><span id="curtain-text"
+                    >Conecte seu microfone ou experimente a demonstração.</span
+                  ><button class="primary" id="play">
+                    ▶︎ &nbsp; Começar treino</button
+                  ><button class="text-button" id="demo">
+                    Experimentar demonstração
+                  </button>
+                </div>
+              </div>
+              <div class="transport">
+                <button id="reset" class="outline" title="Reiniciar">↻</button
+                ><button id="pause" class="outline" disabled>Pausar</button
+                ><label
+                  >Velocidade
+                  <select id="speed">
+                    <option value=".5">50%</option>
+                    <option value=".75">75%</option>
+                    <option value="1" selected>100%</option>
+                  </select></label
+                ><span id="progress">0 / 12 notas</span>
+              </div>
+            </div>
+            <div class="feedback">
+              <span id="feedback" role="status"
+                >Toque uma corda de cada vez.</span
+              ><span id="cue"></span>
+            </div>
+          </div>
+          <aside class="lesson-panel">
+            <div class="panel-header">
+              <p class="eyebrow">APRENDIZADO</p>
+              <h2>Trilha de aulas</h2>
+            </div>
+            <div id="lesson-list"></div>
+            <div class="panel-footer">
+              <button class="text-button" data-go="biblioteca">
+                Ver biblioteca →
+              </button>
+            </div>
+          </aside>
+        </div>
+        <section class="surface coach">
+          <div>
+            <p class="eyebrow">SEU RITMO</p>
+            <h2>Plano de prática</h2>
+            <p id="recommendation" role="status"></p>
+          </div>
+          <label
+            >Minha experiência
+            <select id="experience">
+              <option value="zero">Nunca toquei</option>
+              <option value="chords">Já conheço alguns acordes</option>
+              <option value="advanced">Tenho prática</option>
+            </select></label
+          ><button id="suggested" class="primary">Abrir treino sugerido</button>
+        </section>
+        <section class="surface instructions">
+          <p class="eyebrow">COMO PRATICAR</p>
+          <h2 id="guide-title">Primeiras cordas</h2>
+          <ol id="guide"></ol>
+          <div id="chord-guide" hidden>
+            <p id="chord-name"></p>
+            <div id="chord-frets" class="strings"></div>
+          </div>
+        </section>
+      </section>
+      <section id="afinador" class="view" hidden>
+        <div class="intro">
+          <div>
+            <p class="eyebrow">AFINAÇÃO PADRÃO</p>
+            <h1>Afinador<span class="period">.</span></h1>
+            <p>
+              Escolha uma corda e toque-a solta. Ajuste até o indicador chegar
+              ao centro.
+            </p>
+          </div>
+        </div>
+        <div class="surface tuner">
+          <div id="strings" class="strings"></div>
+          <p id="detected">—</p>
+          <meter
+            id="meter"
+            min="-50"
+            max="50"
+            low="-5"
+            high="5"
+            optimum="0"
+            value="0"
+            aria-label="Desvio em cents"
+          ></meter>
+          <p id="tuning-status" role="status">
+            Conecte o microfone para começar.
+          </p>
+          <button class="outline" id="reference">
+            Ouvir nota de referência
+          </button>
+        </div>
+      </section>
+      <section id="biblioteca" class="view" hidden>
+        <div class="intro">
+          <div>
+            <p class="eyebrow">REPERTÓRIO</p>
+            <h1>Biblioteca<span class="period">.</span></h1>
+            <p>
+              Escolha uma aula ou pratique com uma faixa e sua tablatura
+              sincronizada.
+            </p>
+          </div>
+        </div>
+        <div class="surface">
+          <h2>Aulas disponíveis</h2>
+          <div id="library-list"></div>
+        </div>
+        <form id="import" class="surface">
+          <h2>Importar música</h2>
+          <p>
+            Use um áudio que você pode usar e um mapa JSON com os tempos, as
+            cordas e as casas. Os arquivos ficam no dispositivo.
+          </p>
+          <label
+            >Mapa de notas (.json, opcional com áudio)<input
+              type="file"
+              name="chart"
+              accept=".json,application/json" /></label
+          ><label
+            >Faixa de áudio (opcional)<input
+              type="file"
+              name="audio"
+              accept="audio/*" /></label
+          ><a href="mapa-exemplo.json" download>Baixar exemplo de mapa ↓</a
+          ><button id="import-button" class="primary">Preparar faixa</button>
+          <p id="import-status" role="status"></p>
+          <div id="review" hidden>
+            <h3>Revisar notas detectadas</h3>
+            <p>
+              Confira os tempos, cordas e casas antes de jogar. A análise é
+              feita para uma nota por vez.
+            </p>
+            <label
+              >Mapa editável<textarea
+                id="review-chart"
+                rows="9"
+                spellcheck="false"
+              ></textarea>
+            </label>
+            <button type="button" class="outline" id="download-chart">
+              Salvar mapa JSON
+            </button>
+            <button type="button" class="primary" id="accept-chart">
+              Usar mapa no treino
+            </button>
+          </div>
+        </form>
+      </section>
+      <section id="ranking" class="view" hidden>
+        <div class="intro">
+          <div>
+            <p class="eyebrow">DESEMPENHO</p>
+            <h1>Ranking local<span class="period">.</span></h1>
+            <p>Compare suas melhores sessões a 100% da velocidade.</p>
+          </div>
+        </div>
+        <div class="surface">
+          <label
+            >Aula
+            <select id="rank-lesson"></select
+          ></label>
+          <ol id="ranks"></ol>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <span>cordas.</span><span>Estúdio de prática · Violão</span>
+    </footer>
+    <script type="module" src="app.mjs"></script>
+  </body>
+</html>

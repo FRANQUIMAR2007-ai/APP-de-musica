@@ -1,0 +1,607 @@
+import { strings, frequency, midiOf, noteName, targetMidi, lessons, validateChart, detectPitch, guides, chordShapes, recommendation, adapt } from './music.mjs';
+
+const $ = id => document.getElementById(id);
+const tabs = [...document.querySelectorAll('[data-tab]')];
+const storeKey = 'cordas:ranking:v1';
+let ranking;
+try { ranking = JSON.parse(localStorage.getItem(storeKey)) || {}; } catch { ranking = {}; }
+const profileKey = 'cordas:profile:v1';
+let profile;
+try { profile = JSON.parse(localStorage.getItem(profileKey)); } catch { /* Use a new profile. */ }
+if (!profile?.progress || !['zero', 'chords', 'advanced'].includes(profile.experience)) {
+  profile = { experience: 'zero', progress: {} };
+}
+$('experience').value = profile.experience;
+let lesson = lessons[0], view = 'treino', selectedString = 6, context, stream, source, analyser, samples;
+let pendingMic = false, lastPitchAt = 0, lastObserved = null, stableFrames = 0, fired = false;
+let game, animation, audio;
+let importId = 0;
+
+function status(message, tone = '') {
+  $('feedback').textContent = message;
+  $('feedback').dataset.tone = tone;
+}
+
+function makeRow(item, index) {
+  const button = document.createElement('button');
+  button.className = 'lesson-row';
+  button.type = 'button';
+  button.setAttribute('aria-pressed', String(lesson === item));
+  const number = document.createElement('span');
+  number.className = 'number';
+  number.textContent = String(index + 1).padStart(2, '0');
+  const text = document.createElement('span');
+  const title = document.createElement('strong');
+  title.textContent = item.title;
+  const detail = document.createElement('small');
+  detail.textContent = item.level + ' · ' + item.detail;
+  const arrow = document.createElement('span');
+  arrow.className = 'arrow';
+  arrow.textContent = '›';
+  text.append(title, detail);
+  button.append(number, text, arrow);
+  button.onclick = () => { selectLesson(item); navigate('treino'); };
+  return button;
+}
+
+function renderLessons() {
+  for (const id of ['lesson-list', 'library-list']) $(id).replaceChildren(...lessons.map(makeRow));
+  const selector = $('rank-lesson');
+  const previous = selector.value;
+  selector.replaceChildren(...lessons.filter(item => !item.id.startsWith('custom-')).map(item => new Option(item.title, item.id)));
+  if (lessons.some(item => item.id === previous)) selector.value = previous;
+}
+
+function saveProfile() {
+  try { localStorage.setItem(profileKey, JSON.stringify(profile)); } catch { /* Continue in memory. */ }
+}
+
+function renderCoach() {
+  const { id, speed } = recommendation(profile.experience, profile.progress);
+  const item = lessons.find(entry => entry.id === id);
+  const previous = profile.progress[id];
+  const last = previous?.accuracy;
+  $('recommendation').textContent = 'Treino sugerido: ' + item.title + ' a ' + speed * 100 + '%.' +
+    (last == null ? '' : ' Última precisão nesta aula: ' + last + '%.') +
+    (previous?.weakString ? ' Dê atenção à ' + previous.weakString + 'ª corda.' : '');
+  $('suggested').onclick = () => {
+    selectLesson(item);
+    $('speed').value = String(speed).replace(/^0\./, '.');
+  };
+}
+$('experience').onchange = event => {
+  profile.experience = event.target.value;
+  saveProfile();
+  renderCoach();
+};
+
+function renderGuide() {
+  $('guide-title').textContent = lesson.title;
+  $('guide').replaceChildren(...(guides[lesson.id] || ['Observe a corda e a casa de cada nota. Use a demonstração para conferir a sincronia.']).map(text => {
+    const li = document.createElement('li');
+    li.textContent = text;
+    return li;
+  }));
+  renderChord(lesson.notes.find(note => note.chord)?.chord);
+}
+
+function renderChord(chord) {
+  const shape = Object.hasOwn(chordShapes, chord) ? chordShapes[chord] : null;
+  $('chord-guide').hidden = !shape;
+  if (!shape || $('chord-guide').dataset.chord === chord) return;
+  $('chord-guide').dataset.chord = chord;
+  $('chord-name').textContent = chord + ' · da 6ª à 1ª corda';
+  $('chord-frets').replaceChildren(...shape.map((fret, index) => {
+    const cell = document.createElement('span');
+    cell.className = 'number';
+    cell.textContent = fret;
+    cell.title = (6 - index) + 'ª corda';
+    return cell;
+  }));
+}
+
+function renderRanking() {
+  const id = $('rank-lesson').value;
+  const rows = Array.isArray(ranking[id]) ? ranking[id] : [];
+  const list = $('ranks');
+  list.replaceChildren();
+  for (const row of rows) {
+    const li = document.createElement('li');
+    li.textContent = row.points + ' pontos · ' + row.accuracy + '% de precisão · ' +
+      new Date(row.date).toLocaleDateString('pt-BR');
+    list.append(li);
+  }
+  if (!rows.length) {
+    const li = document.createElement('li');
+    li.textContent = 'Nenhuma sessão registrada nesta aula.';
+    list.append(li);
+  }
+}
+
+function showView(next) {
+  if (!tabs.some(tab => tab.dataset.tab === next)) next = 'treino';
+  if (view !== next && game?.phase === 'playing') pause();
+  view = next;
+  for (const tab of tabs) {
+    const active = tab.dataset.tab === view;
+    $(tab.dataset.tab).hidden = !active;
+    if (active) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
+  }
+  if (view === 'ranking') renderRanking();
+}
+
+function navigate(next) {
+  if (location.hash !== '#' + next) location.hash = next;
+  showView(next);
+}
+for (const button of document.querySelectorAll('[data-tab],[data-go]')) {
+  button.onclick = () => navigate(button.dataset.tab || button.dataset.go);
+}
+window.addEventListener('hashchange', () => showView(location.hash.slice(1)));
+
+const laneElements = strings.map((string, i) => {
+  const lane = document.createElement('div');
+  lane.className = 'lane';
+  lane.style.setProperty('--lane', string.color);
+  lane.textContent = (i + 1) + ' ' + string.name;
+  $('lanes').append(lane);
+  const button = document.createElement('button');
+  button.className = 'outline';
+  button.textContent = (i + 1) + 'ª · ' + noteName(string.midi);
+  button.onclick = () => {
+    selectedString = i + 1;
+    renderStrings();
+    updateTuner(null);
+  };
+  $('strings').append(button);
+  return lane;
+});
+
+function renderStrings() {
+  [...$('strings').children].forEach((button, i) => {
+    button.setAttribute('aria-pressed', String(i + 1 === selectedString));
+  });
+}
+
+function updateTuner(hz) {
+  const target = strings[selectedString - 1].midi;
+  $('meter').value = hz ? Math.max(-50, Math.min(50, 100 * (midiOf(hz) - target))) : 0;
+  $('detected').textContent = hz ? noteName(Math.round(midiOf(hz))) + ' · ' + hz.toFixed(1) + ' Hz' : '—';
+  if (!hz) {
+    $('tuning-status').textContent = stream ? 'Toque ' + noteName(target) + ' e deixe a corda soar.' : 'Conecte o microfone para começar.';
+    return;
+  }
+  const cents = Math.round(100 * (midiOf(hz) - target));
+  $('tuning-status').textContent = Math.abs(cents) <= 5 ? '✓ Corda afinada' :
+    (cents < 0 ? 'Baixa · aperte aos poucos' : 'Alta · solte aos poucos') + ' (' + cents + ' cents)';
+}
+
+async function audioContext() {
+  context ||= new AudioContext();
+  await context.resume();
+  return context;
+}
+
+function tone(midi, duration = .22, volume = .12) {
+  if (!context || context.state !== 'running') return;
+  const osc = context.createOscillator(), gain = context.createGain();
+  const now = context.currentTime;
+  osc.type = 'sine';
+  osc.frequency.value = frequency(midi);
+  gain.gain.setValueAtTime(volume, now);
+  gain.gain.exponentialRampToValueAtTime(.001, now + duration);
+  osc.connect(gain).connect(context.destination);
+  osc.start();
+  osc.stop(now + duration);
+}
+
+$('reference').onclick = async () => {
+  try {
+    await audioContext();
+    tone(strings[selectedString - 1].midi, .85);
+  } catch {
+    $('tuning-status').textContent = 'Seu navegador não conseguiu reproduzir a referência.';
+  }
+};
+
+function resetDetection() {
+  lastObserved = null;
+  stableFrames = 0;
+  fired = false;
+}
+
+async function toggleMic() {
+  if (stream) {
+    stream.getTracks().forEach(track => track.stop());
+    source?.disconnect();
+    stream = source = analyser = samples = null;
+    $('mic').classList.remove('active');
+    $('mic-label').textContent = 'Conectar microfone';
+    resetDetection();
+    if (game?.phase === 'playing' && !game.demo) pause();
+    updateTuner(null);
+    status('Microfone desconectado.');
+    return false;
+  }
+  if (pendingMic) return false;
+  pendingMic = true;
+  $('mic').disabled = true;
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('secure-context');
+    const ctx = await audioContext();
+    stream = await navigator.mediaDevices.getUserMedia({ audio: {
+      echoCancellation: false, autoGainControl: false, noiseSuppression: false
+    } });
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 4096;
+    samples = new Float32Array(analyser.fftSize);
+    source = ctx.createMediaStreamSource(stream);
+    source.connect(analyser);
+    const activeStream = stream;
+    stream.getAudioTracks().forEach(track => track.addEventListener('ended', () => {
+      if (stream === activeStream) void toggleMic();
+    }));
+    $('mic').classList.add('active');
+    $('mic-label').textContent = 'Microfone conectado';
+    updateTuner(null);
+    status('Microfone conectado. Toque uma nota de cada vez.');
+    return true;
+  } catch (error) {
+    stream?.getTracks().forEach(track => track.stop());
+    source?.disconnect();
+    stream = source = analyser = samples = null;
+    const message = error.message === 'secure-context' ? 'Abra o app em HTTPS ou localhost para usar o microfone.' :
+      'Microfone indisponível. Confira a permissão do navegador e o dispositivo de entrada.';
+    $('tuning-status').textContent = message;
+    $('curtain-text').textContent = message;
+    status(message, 'miss');
+    return false;
+  } finally {
+    pendingMic = false;
+    $('mic').disabled = false;
+  }
+}
+$('mic').onclick = toggleMic;
+
+function score() {
+  $('points').textContent = game.points.toLocaleString('pt-BR');
+  $('combo').textContent = game.combo + '×';
+  $('accuracy').textContent = game.next ? Math.round(100 * game.hits / game.next) + '%' : '—';
+  $('progress').textContent = game.next + ' / ' + lesson.notes.length + ' notas';
+}
+
+function elapsed() {
+  if (game.phase !== 'playing') return game.offset;
+  if (audio && !audio.ended) return audio.currentTime;
+  return game.offset + (performance.now() - game.started) / 1000 * game.speed;
+}
+
+function playResult(hit, note, heard) {
+  game.next++;
+  if (hit) {
+    game.hits++;
+    game.combo++;
+    game.points += 100 + Math.min(game.combo - 1, 10) * 10;
+    const lane = laneElements[note.string - 1];
+    lane.classList.remove('flash');
+    void lane.offsetWidth;
+    lane.classList.add('flash');
+    clearTimeout(lane.flashTimer);
+    lane.flashTimer = setTimeout(() => lane.classList.remove('flash'), 380);
+    status('✓ ' + noteName(targetMidi(note)) + ' no tempo!', 'hit');
+  } else {
+    game.combo = 0;
+    game.missedStrings[note.string - 1]++;
+    status((heard == null ? 'Nota perdida' : 'Você tocou ' + noteName(heard)) +
+      ' · tente ' + noteName(targetMidi(note)), 'miss');
+  }
+  score();
+}
+
+function renderMarkers(time) {
+  const fragment = document.createDocumentFragment();
+  const height = $('stage').clientHeight;
+  const travel = 2.7;
+  for (let i = game.next; i < lesson.notes.length; i++) {
+    const note = lesson.notes[i], ahead = note.time - time;
+    if (ahead > travel) break;
+    if (ahead < -.4) continue;
+    const marker = document.createElement('div');
+    marker.className = 'marker';
+    marker.style.left = (18 + 80 * ahead / travel) + '%';
+    marker.style.top = (12 + (note.string - .5) * (height - 24) / 6) + 'px';
+    marker.style.setProperty('--lane', strings[note.string - 1].color);
+    marker.textContent = note.fret;
+    marker.title = noteName(targetMidi(note)) + ', corda ' + note.string + ', casa ' + note.fret;
+    fragment.append(marker);
+  }
+  $('markers').replaceChildren(fragment);
+}
+
+function setCue(time) {
+  while (game.cueIndex < lesson.notes.length && lesson.notes[game.cueIndex].time <= time) {
+    const note = lesson.notes[game.cueIndex++];
+    if (note.chord) {
+      game.chord = note.chord;
+      renderChord(note.chord);
+    }
+    if (note.lyric) game.lyric = note.lyric;
+  }
+  const cue = [game.chord && 'Acorde: ' + game.chord, game.lyric].filter(Boolean).join(' · ');
+  if ($('cue').textContent !== cue) $('cue').textContent = cue;
+}
+
+function finish() {
+  game.offset = elapsed();
+  game.phase = 'finished';
+  audio?.pause();
+  $('pause').disabled = true;
+  $('speed').disabled = false;
+  $('curtain').hidden = false;
+  $('curtain-title').textContent = game.demo ? 'Demonstração concluída' : 'Treino concluído!';
+  $('curtain-text').textContent = game.points.toLocaleString('pt-BR') + ' pontos · ' + $('accuracy').textContent + ' de precisão';
+  if (!game.demo && !lesson.id.startsWith('custom-')) {
+    const accuracy = Math.round(100 * game.hits / lesson.notes.length);
+    const previous = profile.progress[lesson.id];
+    const progress = adapt(previous, game.speed, accuracy);
+    if (progress !== previous) {
+      const most = Math.max(...game.missedStrings);
+      progress.weakString = most ? game.missedStrings.indexOf(most) + 1 : null;
+      profile.progress[lesson.id] = progress;
+    }
+    saveProfile();
+    renderCoach();
+  }
+  const saved = !game.demo && game.speed === 1 && !!game.hits && !lesson.audioUrl && !lesson.id.startsWith('custom-');
+  if (saved) {
+    const rows = Array.isArray(ranking[lesson.id]) ? ranking[lesson.id] : [];
+    rows.push({ points: game.points, accuracy: Math.round(100 * game.hits / lesson.notes.length), date: Date.now() });
+    ranking[lesson.id] = rows.sort((a, b) => b.points - a.points || b.accuracy - a.accuracy).slice(0, 10);
+    try { localStorage.setItem(storeKey, JSON.stringify(ranking)); } catch {
+      status('Seu navegador bloqueou o armazenamento. O resultado fica nesta sessão.');
+    }
+  }
+}
+
+function tick() {
+  if (game.phase !== 'playing') return;
+  const time = elapsed();
+  for (let note; (note = lesson.notes[game.next]);) {
+    if (game.demo && time >= note.time) {
+      if (!audio) tone(targetMidi(note));
+      playResult(true, note);
+    } else if (time > note.time + game.window + .1 * game.speed) playResult(false, note);
+    else break;
+  }
+  setCue(time);
+  renderMarkers(time);
+  if (game.next === lesson.notes.length && time >= lesson.notes.at(-1).time + .45) finish();
+  else animation = requestAnimationFrame(tick);
+}
+
+function listen(now) {
+  requestAnimationFrame(listen);
+  if (!analyser || now - lastPitchAt < 38 || (view !== 'afinador' && game?.phase !== 'playing')) return;
+  lastPitchAt = now;
+  analyser.getFloatTimeDomainData(samples);
+  const hz = detectPitch(samples, context.sampleRate);
+  if (view === 'afinador') updateTuner(hz);
+  if (view !== 'treino' || game.phase !== 'playing' || game.demo) return;
+  if (!hz) {
+    resetDetection();
+    return;
+  }
+  const value = midiOf(hz), midi = Math.round(value);
+  if (Math.abs(value - midi) > .45) return;
+  if (lastObserved !== midi) {
+    lastObserved = midi;
+    stableFrames = 1;
+    fired = false;
+    return;
+  }
+  stableFrames++;
+  const note = lesson.notes[game.next];
+  // Correct the observation time for the analysis window and stabilization frame.
+  const time = elapsed() - (.038 + samples.length / (2 * context.sampleRate)) * game.speed;
+  if (fired || stableFrames < 2) return;
+  fired = true;
+  if (!note || Math.abs(time - note.time) > game.window) return;
+  playResult(midi === targetMidi(note), note, midi);
+}
+
+function pause() {
+  game.offset = elapsed();
+  game.phase = 'paused';
+  audio?.pause();
+  cancelAnimationFrame(animation);
+  $('pause').textContent = 'Continuar';
+  status('Treino pausado.');
+}
+
+async function resume() {
+  const current = game;
+  const track = audio;
+  if (track) {
+    try { await track.play(); } catch {
+      if (current === game) status('Não foi possível tocar o áudio importado.', 'miss');
+      return;
+    }
+  }
+  if (current !== game || view !== 'treino') {
+    track?.pause();
+    return;
+  }
+  game.started = performance.now();
+  game.phase = 'playing';
+  $('pause').textContent = 'Pausar';
+  $('pause').disabled = false;
+  resetDetection();
+  tick();
+}
+
+function reset() {
+  cancelAnimationFrame(animation);
+  audio?.pause();
+  audio = null;
+  game = { phase: 'idle', offset: 0, next: 0, hits: 0, points: 0, combo: 0, cueIndex: 0, missedStrings: Array(6).fill(0) };
+  $('markers').replaceChildren();
+  $('cue').textContent = '';
+  $('curtain').hidden = false;
+  $('curtain-title').textContent = 'Pronto para tocar?';
+  $('curtain-text').textContent = 'Conecte seu microfone ou experimente a demonstração.';
+  $('pause').textContent = 'Pausar';
+  $('pause').disabled = true;
+  $('speed').disabled = false;
+  status('Toque uma corda de cada vez.');
+  score();
+  renderGuide();
+}
+
+function selectLesson(item) {
+  lesson = item;
+  $('lesson-name').textContent = lesson.title;
+  $('level').textContent = lesson.level.toUpperCase() + ' · ' + String(lessons.indexOf(item) + 1).padStart(2, '0');
+  reset();
+  renderLessons();
+}
+
+let starting = false;
+async function begin(demo) {
+  if (starting) return;
+  const selected = lesson;
+  const idle = game;
+  starting = true;
+  $('play').disabled = $('demo').disabled = true;
+  try {
+    if (!demo && !stream && !await toggleMic()) return;
+    if (!demo && context?.state !== 'running') {
+      try { await audioContext(); } catch {
+        status('O navegador não conseguiu ativar o áudio.', 'miss');
+        return;
+      }
+    }
+    if (demo) {
+      try { await audioContext(); } catch { /* Visual demonstration is still available. */ }
+    }
+    if (selected !== lesson || idle !== game || view !== 'treino') return;
+    reset();
+    game.demo = demo;
+    game.speed = Number($('speed').value);
+    game.window = Math.min(.24 * game.speed, .45 * Math.min(...lesson.notes.slice(1).map((n, i) => n.time - lesson.notes[i].time)));
+    game.phase = 'paused';
+    if (lesson.audioUrl) {
+      audio = new Audio(lesson.audioUrl);
+      audio.playbackRate = game.speed;
+      const track = audio;
+      const current = game;
+      track.addEventListener('ended', () => {
+        if (game !== current) return;
+        game.offset = track.currentTime;
+        game.started = performance.now();
+      }, { once: true });
+    }
+    await resume();
+    if (game.phase !== 'playing') return;
+    $('curtain').hidden = true;
+    $('speed').disabled = true;
+    status(demo ? 'Demonstração · acompanhe as casas na pista.' : 'Toque quando a nota passar pela linha verde.');
+  } finally {
+    starting = false;
+    $('play').disabled = $('demo').disabled = false;
+  }
+}
+
+$('play').onclick = () => begin(false);
+$('demo').onclick = () => begin(true);
+$('reset').onclick = reset;
+$('pause').onclick = () => { if (game.phase === 'playing') pause(); else void resume(); };
+$('rank-lesson').onchange = renderRanking;
+let reviewAudio, importing = false;
+
+function addChart(chart, audioFile) {
+  const item = validateChart(chart);
+  item.id = 'custom-' + (++importId);
+  if (audioFile?.size) item.audioUrl = URL.createObjectURL(audioFile);
+  lessons.push(item);
+  selectLesson(item);
+  navigate('treino');
+  $('import-status').textContent = 'Mapa importado para esta sessão.';
+  $('import').reset();
+  $('review').hidden = true;
+  reviewAudio = null;
+}
+
+function transcribeInWorker(samples, sampleRate) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker('./transcribe-worker.mjs', { type: 'module' });
+    const stop = () => { clearTimeout(timer); worker.terminate(); };
+    const timer = setTimeout(() => { stop(); reject(new Error('A análise demorou demais. Tente um trecho mais curto.')); }, 45000);
+    worker.onmessage = ({ data }) => {
+      stop();
+      if (data.error) reject(new Error(data.error));
+      else resolve(data.notes);
+    };
+    worker.onerror = () => { stop(); reject(new Error('O navegador não conseguiu analisar o áudio.')); };
+    worker.postMessage({ samples, sampleRate }, [samples.buffer]);
+  });
+}
+
+$('import').onsubmit = async event => {
+  event.preventDefault();
+  if (importing) return;
+  const form = event.currentTarget;
+  const chartFile = form.elements.chart.files[0], audioFile = form.elements.audio.files[0];
+  $('import-button').disabled = importing = true;
+  $('review').hidden = true;
+  reviewAudio = null;
+  try {
+    if (chartFile) {
+      if (chartFile.size > 1_000_000) throw new Error('Escolha um mapa JSON de até 1 MB.');
+      addChart(JSON.parse(await chartFile.text()), audioFile);
+      return;
+    }
+    if (!audioFile?.size || audioFile.size > 30_000_000) {
+      throw new Error('Escolha um mapa JSON ou uma gravação de até 30 MB.');
+    }
+    $('import-status').textContent = 'Analisando áudio neste dispositivo…';
+    const ctx = await audioContext();
+    let buffer;
+    try { buffer = await ctx.decodeAudioData(await audioFile.arrayBuffer()); } catch {
+      throw new Error('Formato de áudio indisponível neste navegador.');
+    }
+    if (buffer.duration > 240) throw new Error('Escolha uma gravação de até quatro minutos.');
+    const notes = await transcribeInWorker(new Float32Array(buffer.getChannelData(0)), buffer.sampleRate);
+    if (!notes.length) throw new Error('Nenhuma nota nítida detectada. Tente uma gravação com uma nota por vez.');
+    reviewAudio = audioFile;
+    const title = audioFile.name.replace(/\.[^.]+$/, '').trim().slice(0, 100) || 'Faixa gravada';
+    $('review-chart').value = JSON.stringify({ title, notes }, null, 2);
+    $('review').hidden = false;
+    $('import-status').textContent = notes.length + ' notas estimadas. Revise o mapa antes de jogar.';
+  } catch (error) {
+    $('import-status').textContent = error instanceof SyntaxError ? 'O arquivo não contém JSON válido.' : error.message;
+  } finally {
+    $('import-button').disabled = importing = false;
+  }
+};
+
+function reviewAction(handler) {
+  try { handler(JSON.parse($('review-chart').value)); }
+  catch (error) { $('import-status').textContent = error.message; }
+}
+$('accept-chart').onclick = () => reviewAction(chart => addChart(chart, reviewAudio));
+$('download-chart').onclick = () => reviewAction(chart => {
+  validateChart(chart);
+  const url = URL.createObjectURL(new Blob([JSON.stringify(chart, null, 2)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'mapa-cordas.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+renderStrings();
+selectLesson(lesson);
+renderCoach();
+showView(location.hash.slice(1));
+requestAnimationFrame(listen);
