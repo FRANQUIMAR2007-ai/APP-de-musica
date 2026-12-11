@@ -18,7 +18,7 @@ Em **Entrada de áudio**, mantenha **Microfone padrão** ou escolha outra entrad
 
 1. Abra **Afinador**, escolha uma corda e dedilhe sem pressionar nenhuma casa. Siga a indicação para apertar ou afrouxar a tarraxa até o indicador chegar ao centro. A última leitura fica visível quando a corda para de soar. Toque de novo após cada ajuste.
 2. Em **Treino**, escolha sua experiência. Os treinos de cordas soltas começam com postura, numeração e dedilhado. A aula de trocas trabalha a coordenação entre Mi menor e Lá menor. Alunos avançados podem praticar arpejos.
-3. Toque quando o número da casa passar pela linha verde. O treino mostra pontos, combo, precisão, notas perdidas e notas tocadas fora do alvo.
+3. Toque quando o número da casa passar pela linha verde. A pista mostra **Acertou**, **Nota errada** ou **Nota perdida** na corda correspondente. O treino também mostra pontos, combo e precisão.
 4. O plano sugere reduzir a velocidade abaixo de 70% de precisão e aumentá-la a partir de 90%. Uma aula a 100% de velocidade com pelo menos 90% de precisão libera a próxima sugestão da trilha. O plano também indica a corda mais perdida.
 5. Resultados das aulas do catálogo em velocidade normal ficam no ranking local. Demonstrações ficam fora do progresso e do ranking.
 

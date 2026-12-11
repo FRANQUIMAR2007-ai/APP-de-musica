@@ -263,8 +263,51 @@ h2 {
   right: 0;
   top: 50%;
 }
-.lane.flash {
-  background: color-mix(in srgb, var(--lane) 24%, transparent);
+.note-result {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: max(18%, 46px);
+  padding: 3px 9px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: #202319;
+  font-size: 13px;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+.note-result[data-result="hit"] {
+  color: var(--lime);
+  box-shadow: 0 0 18px #d3fa7870;
+  animation: note-hit 650ms ease-out both;
+}
+.note-result[data-result="wrong"] {
+  color: #ff9ba3;
+  box-shadow: 0 0 15px #ff9ba34d;
+  animation: note-wrong 650ms ease-out both;
+}
+.note-result[data-result="late"] {
+  color: #ecc689;
+  animation: note-late 650ms ease-out both;
+}
+@keyframes note-hit {
+  0% { transform: translateY(-50%) scale(.8); }
+  25% { transform: translateY(-50%) scale(1.12); }
+  65% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-85%); }
+}
+@keyframes note-wrong {
+  12% { transform: translate(-4px, -50%); }
+  24% { transform: translate(4px, -50%); }
+  36% { transform: translateY(-50%); }
+  70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes note-late {
+  70% { opacity: 1; }
+  100% { opacity: 0; }
 }
 .hit-line {
   position: absolute;
@@ -573,22 +616,9 @@ footer {
     transform: translateY(-4px);
   }
 }
-.lane.flash:after {
-  animation: vibrate 0.17s ease-in-out 2;
-}
-@keyframes vibrate {
-  25% {
-    transform: translateY(-2px);
-  }
-  75% {
-    transform: translateY(2px);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .pick,
-  .lane.flash:after {
-    animation: none;
-  }
+  .pick { animation: none; }
+  .note-result[data-result] { animation-name: note-late; }
 }
 .coach {
   margin-top: 14px;

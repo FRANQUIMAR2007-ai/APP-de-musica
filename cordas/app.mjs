@@ -398,22 +398,30 @@ function elapsed() {
   return game.offset + (performance.now() - game.started) / 1000 * game.speed;
 }
 
+function animateResult(note, result, label) {
+  const lane = laneElements[note.string - 1];
+  lane.querySelector('.note-result')?.remove();
+  const effect = document.createElement('span');
+  effect.className = 'note-result';
+  effect.dataset.result = result;
+  effect.setAttribute('aria-hidden', 'true');
+  effect.textContent = label;
+  effect.addEventListener('animationend', () => effect.remove(), { once: true });
+  lane.append(effect);
+}
+
 function playResult(hit, note, heard) {
   game.next++;
   if (hit) {
     game.hits++;
     game.combo++;
     game.points += 100 + Math.min(game.combo - 1, 10) * 10;
-    const lane = laneElements[note.string - 1];
-    lane.classList.remove('flash');
-    void lane.offsetWidth;
-    lane.classList.add('flash');
-    clearTimeout(lane.flashTimer);
-    lane.flashTimer = setTimeout(() => lane.classList.remove('flash'), 380);
+    animateResult(note, 'hit', '✓ Acertou');
     status('✓ ' + noteName(targetMidi(note)) + ' no tempo!', 'hit');
   } else {
     game.combo = 0;
     game.missedStrings[note.string - 1]++;
+    animateResult(note, heard == null ? 'late' : 'wrong', heard == null ? '− Nota perdida' : '× Nota errada');
     status((heard == null ? 'Nota perdida' : 'Você tocou ' + noteName(heard)) +
       ' · tente ' + noteName(targetMidi(note)), 'miss');
   }
@@ -571,6 +579,7 @@ function reset() {
   audio?.pause();
   audio = null;
   game = { phase: 'idle', offset: 0, next: 0, hits: 0, points: 0, combo: 0, cueIndex: 0, missedStrings: Array(6).fill(0) };
+  for (const lane of laneElements) lane.querySelector('.note-result')?.remove();
   $('markers').replaceChildren();
   $('cue').textContent = '';
   $('curtain').hidden = false;
