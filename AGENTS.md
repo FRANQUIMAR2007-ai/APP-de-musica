@@ -10,6 +10,7 @@ Leia o README antes de mudar o projeto. O produto é um jogo brasileiro de apren
 - `cordas/transcription.mjs` estima notas de gravações monofônicas em um Worker. A revisão humana ocorre antes de usar o mapa.
 - `cordas/mapa-exemplo.json` é o exemplo público do formato de importação.
 - `windows/build.ps1` gera `dist/Cordas.exe` com os arquivos web incorporados. O executável abre o navegador em `http://127.0.0.1:47321/`. Mantenha esse endereço estável para preservar o progresso local entre execuções.
+- Use `dist/Cordas.exe` como única saída local do empacotamento. Feche o executável antes de recompilar. Limpe os arquivos temporários gerados pelo próprio trabalho após a verificação.
 
 Sirva `cordas/` com o comando do README. Use `node --test cordas/tests/*.test.mjs` para validar afinação, mapas, transcrição e adaptação. Verifique também os módulos com `node --check cordas/app.mjs` e `node --check cordas/music.mjs`. Verifique treino e pausa, afinador, importação, alteração de experiência, persistência e layout estreito em navegador. Verifique a seleção de entrada padrão, troca de dispositivo e erro de permissão. Na entrada de microfone, separe testes com sinal conhecido de validação com instrumento, dispositivo e ambiente reais.
 
