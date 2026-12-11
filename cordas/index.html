@@ -144,31 +144,31 @@
           <div>
             <p class="eyebrow">AFINAÇÃO PADRÃO</p>
             <h1>Afinador<span class="period">.</span></h1>
-            <p>
-              Escolha uma corda e toque-a solta. Ajuste até o indicador chegar
-              ao centro.
-            </p>
+            <p id="tuning-instructions">Escolha uma corda e dedilhe sem pressionar nenhuma casa. Ajuste a tarraxa aos poucos e toque de novo para conferir.</p>
           </div>
         </div>
         <div class="surface tuner">
+          <label for="tuning-mode">Modo de afinação</label>
+          <select id="tuning-mode">
+            <option value="string">Corda por corda</option>
+            <option value="chromatic">Cromático</option>
+          </select>
           <div id="strings" class="strings"></div>
+          <p id="tuning-target">6ª corda · Alvo: Mi2</p>
           <p id="detected">—</p>
-          <meter
-            id="meter"
-            min="-50"
-            max="50"
-            low="-5"
-            high="5"
-            optimum="0"
-            value="0"
-            aria-label="Desvio em cents"
-          ></meter>
+          <div id="tuning-meter" hidden aria-hidden="true">
+            <div class="tuning-scale"><span></span></div>
+            <div class="tuning-labels"><span>Frouxa</span><span>Centro</span><span>Apertada</span></div>
+          </div>
           <p id="tuning-status" role="status">
             Conecte o microfone para começar.
           </p>
+          <p id="tuning-detail"></p>
           <button class="outline" id="reference">
-            Ouvir nota de referência
+            Ouvir corda de referência
           </button>
+          <audio id="reference-audio" preload="none"></audio>
+          <p id="reference-message" role="status"></p>
         </div>
       </section>
       <section id="biblioteca" class="view" hidden>

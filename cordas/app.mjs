@@ -14,6 +14,11 @@ if (!profile?.progress || !['zero', 'chords', 'advanced'].includes(profile.exper
 $('experience').value = profile.experience;
 let lesson = lessons[0], view = 'treino', selectedString = 6, context, stream, source, analyser, samples;
 let pendingMic = false, lastPitchAt = 0, lastObserved = null, stableFrames = 0, fired = false;
+let tunerReading = null;
+const tunerHoldMs = 500;
+const tuningMode = $('tuning-mode');
+const reference = $('reference-audio');
+let referenceQuietAt = 0;
 let game, animation, audio;
 let importId = 0;
 
@@ -121,6 +126,7 @@ function renderRanking() {
 function showView(next) {
   if (!tabs.some(tab => tab.dataset.tab === next)) next = 'treino';
   if (view !== next && game?.phase === 'playing') pause();
+  if (view === 'afinador' && view !== next) reference.pause();
   view = next;
   for (const tab of tabs) {
     const active = tab.dataset.tab === view;
@@ -150,9 +156,10 @@ const laneElements = strings.map((string, i) => {
   button.className = 'outline';
   button.textContent = (i + 1) + 'ª · ' + noteName(string.midi);
   button.onclick = () => {
+    reference.pause();
     selectedString = i + 1;
     renderStrings();
-    updateTuner(null);
+    resetTuner();
   };
   $('strings').append(button);
   return lane;
@@ -164,17 +171,42 @@ function renderStrings() {
   });
 }
 
-function updateTuner(hz) {
-  const target = strings[selectedString - 1].midi;
-  $('meter').value = hz ? Math.max(-50, Math.min(50, 100 * (midiOf(hz) - target))) : 0;
-  $('detected').textContent = hz ? noteName(Math.round(midiOf(hz))) + ' · ' + hz.toFixed(1) + ' Hz' : '—';
-  if (!hz) {
-    $('tuning-status').textContent = stream ? 'Toque ' + noteName(target) + ' e deixe a corda soar.' : 'Conecte o microfone para começar.';
-    return;
+function resetTuner() {
+  tunerReading = null;
+  updateTuner(null, performance.now());
+}
+
+function updateTuner(hz, now) {
+  const chromatic = tuningMode.value === 'chromatic';
+  const meter = $('tuning-meter');
+  if (hz) tunerReading = { hz, at: now };
+  const target = chromatic ? (tunerReading ? Math.round(midiOf(tunerReading.hz)) : null) : strings[selectedString - 1].midi;
+  $('tuning-target').textContent = chromatic ? 'Nota mais próxima' : selectedString + 'ª corda · Alvo: ' + noteName(target) + ' · ' + frequency(target).toFixed(1) + ' Hz';
+  let message = 'Conecte o microfone para começar.';
+  if (stream) message = chromatic ? 'Toque uma nota de cada vez.' : 'Dedilhe a corda escolhida e deixe soar.';
+  let tone = '';
+  let detail = '';
+  let detected = '—';
+  meter.hidden = !tunerReading;
+  if (tunerReading) {
+    const midi = midiOf(tunerReading.hz);
+    const cents = Math.round(100 * (midi - target));
+    const held = now - tunerReading.at >= tunerHoldMs;
+    tone = Math.abs(cents) <= 5 ? 'in-tune' : cents < 0 ? 'low' : 'high';
+    message = tone === 'in-tune' ? '✓ Afinada' : tone === 'low' ? 'Muito frouxa · aperte a tarraxa' : 'Muito apertada · afrouxe a tarraxa';
+    if (tone !== 'in-tune' && Math.abs(cents) <= 15) {
+      message = tone === 'low' ? 'Quase lá · aperte só um pouco' : 'Quase lá · afrouxe só um pouco';
+    }
+    if (held) message = 'Última leitura: ' + message;
+    detail = (cents > 0 ? '+' : '') + cents + ' cents · ' + (held ? 'Toque de novo para atualizar.' : 'Ajuste até chegar ao centro.');
+    detected = noteName(Math.round(midi)) + ' · ' + tunerReading.hz.toFixed(1) + ' Hz';
+    meter.style.setProperty('--needle', (50 + Math.max(-50, Math.min(50, cents))) + '%');
+    meter.dataset.held = String(held);
   }
-  const cents = Math.round(100 * (midiOf(hz) - target));
-  $('tuning-status').textContent = Math.abs(cents) <= 5 ? '✓ Corda afinada' :
-    (cents < 0 ? 'Baixa · aperte aos poucos' : 'Alta · solte aos poucos') + ' (' + cents + ' cents)';
+  meter.dataset.tone = $('tuning-status').dataset.tone = tone;
+  $('detected').textContent = detected;
+  if ($('tuning-status').textContent !== message) $('tuning-status').textContent = message;
+  $('tuning-detail').textContent = detail;
 }
 
 async function audioContext() {
@@ -197,13 +229,36 @@ function tone(midi, duration = .22, volume = .12) {
 }
 
 $('reference').onclick = async () => {
+  const message = $('reference-message');
+  if (!reference.paused) {
+    reference.pause();
+    return;
+  }
+  reference.src = './referencia-' + selectedString + '.mp3';
+  message.textContent = '';
   try {
-    await audioContext();
-    tone(strings[selectedString - 1].midi, .85);
-  } catch {
-    $('tuning-status').textContent = 'Seu navegador não conseguiu reproduzir a referência.';
+    await reference.play();
+  } catch (error) {
+    if (error.name !== 'AbortError') message.textContent = 'O navegador não conseguiu reproduzir o áudio de referência.';
   }
 };
+reference.addEventListener('play', () => {
+  $('reference').textContent = 'Parar referência';
+  $('reference-message').textContent = 'Tocando ' + noteName(strings[selectedString - 1].midi) + ' no violão.';
+});
+reference.addEventListener('pause', () => {
+  referenceQuietAt = performance.now() + 250;
+  $('reference').textContent = 'Ouvir corda de referência';
+  $('reference-message').textContent = '';
+});
+tuningMode.addEventListener('change', () => {
+  reference.pause();
+  const chromatic = tuningMode.value === 'chromatic';
+  $('strings').hidden = $('reference').hidden = chromatic;
+  $('tuning-instructions').textContent = chromatic ? 'Toque uma nota de cada vez. O afinador mostra a nota mais próxima.' :
+    'Escolha uma corda e dedilhe sem pressionar nenhuma casa. Ajuste a tarraxa aos poucos e toque de novo para conferir.';
+  resetTuner();
+});
 
 function resetDetection() {
   lastObserved = null;
@@ -243,7 +298,7 @@ function disconnectMic(message = 'Microfone desconectado.') {
   $('mic-label').textContent = 'Conectar microfone';
   resetDetection();
   if (game?.phase === 'playing' && !game.demo) pause();
-  updateTuner(null);
+  resetTuner();
   setMicStatus(message);
   status(message);
   void listMicrophones();
@@ -286,7 +341,7 @@ async function connectMic(deviceId = selectedDevice) {
     $('mic').classList.add('active');
     $('mic').setAttribute('aria-pressed', 'true');
     $('mic-label').textContent = 'Microfone conectado';
-    updateTuner(null);
+    resetTuner();
     setMicStatus('Entrada ativa: ' + (input.label || micDevice.selectedOptions[0]?.text || 'Microfone padrão'));
     status('Microfone conectado. Toque uma nota de cada vez.');
     void listMicrophones();
@@ -449,10 +504,11 @@ function tick() {
 function listen(now) {
   requestAnimationFrame(listen);
   if (!analyser || now - lastPitchAt < 38 || (view !== 'afinador' && game?.phase !== 'playing')) return;
+  if (view === 'afinador' && (!reference.paused || now < referenceQuietAt)) return;
   lastPitchAt = now;
   analyser.getFloatTimeDomainData(samples);
   const hz = detectPitch(samples, context.sampleRate);
-  if (view === 'afinador') updateTuner(hz);
+  if (view === 'afinador') updateTuner(hz, now);
   if (view !== 'treino' || game.phase !== 'playing' || game.demo) return;
   if (!hz) {
     resetDetection();

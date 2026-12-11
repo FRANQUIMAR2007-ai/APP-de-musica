@@ -446,14 +446,61 @@ form .primary {
 .tuner {
   text-align: center;
 }
+#tuning-mode { margin: 0 0 16px 8px; }
+#reference-message:empty { display: none; }
 #detected {
   font: 700 54px var(--display);
   color: var(--lime);
   margin: 16px 0;
 }
-meter {
+#tuning-meter {
   width: min(100%, 420px);
-  height: 25px;
+  margin-inline: auto;
+}
+.tuning-scale {
+  position: relative;
+  height: 14px;
+  margin-inline: 8px;
+  border-radius: 8px;
+  background: linear-gradient(to right, #694e3e 45%, #52733e 45% 55%, #694e3e 55%);
+}
+.tuning-scale span {
+  position: absolute;
+  top: -5px;
+  left: var(--needle);
+  width: 4px;
+  height: 24px;
+  border-radius: 4px;
+  background: #ffd098;
+  transform: translateX(-50%);
+  transition: left 100ms ease-out;
+}
+#tuning-meter[data-tone="in-tune"] .tuning-scale span,
+#tuning-status[data-tone="in-tune"] {
+  color: var(--lime);
+}
+#tuning-meter[data-tone="in-tune"] .tuning-scale span {
+  background: currentColor;
+}
+#tuning-meter[data-held="true"] .tuning-scale span {
+  opacity: .65;
+}
+.tuning-labels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--muted);
+}
+.tuning-labels span:first-child { text-align: left; }
+.tuning-labels span:last-child { text-align: right; }
+#tuning-status {
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+#tuning-detail {
+  color: var(--muted);
+  margin-top: 0;
 }
 #ranks li {
   padding: 8px;

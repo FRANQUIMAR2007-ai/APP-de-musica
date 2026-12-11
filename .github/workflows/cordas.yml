@@ -1,0 +1,46 @@
+name: Verificar Cordas
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Testar o jogo
+        run: |
+          node --check cordas/app.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test cordas/tests/*.test.mjs
+      - name: Compilar o executável
+        shell: powershell
+        run: .\windows\build.ps1
+      - name: Verificar os arquivos incorporados
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $assembly = [Reflection.Assembly]::LoadFile((Resolve-Path '.\dist\Cordas.exe').Path)
+          foreach ($asset in Get-ChildItem -LiteralPath '.\cordas' -File) {
+            $stream = $assembly.GetManifestResourceStream($asset.Name)
+            if ($null -eq $stream) { throw "Arquivo ausente: $($asset.Name)" }
+            try {
+              if ((Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash -LiteralPath $asset.FullName).Hash) {
+                throw "Arquivo divergente: $($asset.Name)"
+              }
+            } finally {
+              $stream.Dispose()
+            }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cordas-Windows
+          path: dist/Cordas.exe
+          if-no-files-found: error
