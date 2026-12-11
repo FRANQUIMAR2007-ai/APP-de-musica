@@ -420,6 +420,10 @@ function pause() {
 }
 
 async function resume() {
+  if (!game.demo && !stream) {
+    status('Conecte o microfone para continuar.', 'miss');
+    return;
+  }
   const current = game;
   const track = audio;
   if (track) {
@@ -428,7 +432,7 @@ async function resume() {
       return;
     }
   }
-  if (current !== game || view !== 'treino') {
+  if (current !== game || view !== 'treino' || (!current.demo && !stream)) {
     track?.pause();
     return;
   }
